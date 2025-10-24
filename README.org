@@ -1,0 +1,4 @@
+# monoidal hashing experiments
+While wandering around attempting to rebuild rsync ...
+
+I mentioned [[https://en.wikipedia.org/wiki/Rolling_hash#Gear_fingerprint_and_content-based_chunking_algorithm_FastCDC][content defined chunking]] near Sandy McGuire and he said "never heard of that,

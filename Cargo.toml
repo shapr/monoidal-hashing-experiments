@@ -1,0 +1,13 @@
+[package]
+name = "monoidal_hashing"
+version = "0.1.0"
+authors = []
+edition = "2021"
+
+[dependencies]
+# XXX this might need to be ssh instead?
+bromberg_sl2 = { git = "https://github.com/shapr/bromberg_sl2", branch = "master" }
+
+# my-secret-crate = { git = "ssh://git@gitlab.com/rpadovani/my-secret-crate.git", branch = "main" }
+# my-secret-crate = { git = "https://gitlab.com/rpadovani/my-secret-crate", branch = "main" }
+# https://github.com/shapr/bromberg_sl2.git
