@@ -3,6 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     crane.url = "github:ipetkov/crane";
     rustOverlay.url = "github:oxalica/rust-overlay";
     devshell.url = "github:numtide/devshell";
@@ -14,123 +15,127 @@
 
   outputs = {
     self,
-    nixpkgs,
-    crane,
-    rustOverlay,
-    devshell,
-    advisory-db,
+      nixpkgs,
+      crane,
+      rustOverlay,
+      devshell,
+      advisory-db,
+      nixpkgs-unstable,
   }: let
-      forAllSystems = function:
-        nixpkgs.lib.genAttrs [
-          "x86_64-linux"
-          "aarch64-linux"
-          "x86_64-darwin"
-          "aarch64-darwin"
-        ] (system: function rec {
-            pkgs = import nixpkgs {
-              inherit system;
-              overlays = [
-                (import rustOverlay)
-                devshell.overlays.default
-              ];
-            };
+    forAllSystems = function:
+      nixpkgs.lib.genAttrs [
+        "x86_64-linux"
+        "aarch64-linux"
+        "x86_64-darwin"
+        "aarch64-darwin"
+      ] (system: function rec {
+        pkgs = import nixpkgs {
+          inherit system;
+          overlays = [
+            (import rustOverlay)
+            devshell.overlays.default
+          ];
+        };
+        upkgs = import nixpkgs-unstable {
+          inherit system;
+        };
+        rustToolchain = pkgs.rust-bin.selectLatestNightlyWith (toolchain:
+          toolchain.default.override {
+            extensions = ["rust-src"];
+          });
 
-            rustToolchain = pkgs.rust-bin.selectLatestNightlyWith (toolchain:
-              toolchain.default.override {
-                extensions = ["rust-src"];
-              });
+        craneLib = crane.lib.${system}.overrideToolchain rustToolchain;
 
-            craneLib = crane.lib.${system}.overrideToolchain rustToolchain;
+        src = craneLib.cleanCargoSource ./.;
 
-            src = craneLib.cleanCargoSource ./.;
+        craneCommon = {
+          inherit src;
+          RUSTFLAGS = [
+            # Lint groups
+            ["-D" "clippy::correctness"]
+            ["-D" "clippy::complexity"]
+            ["-D" "clippy::perf"]
+            ["-D" "clippy::style"]
+            ["-D" "clippy::nursery"]
+            ["-D" "clippy::pedantic"]
+            # Allowed by default
+            ["-D" "clippy::cognitive_complexity"]
+            ["-D" "clippy::expect_used"]
+            ["-D" "clippy::unwrap_used"]
+            ["-D" "clippy::print_stderr"]
+            ["-D" "clippy::print_stdout"]
+            ["-D" "clippy::pub_use"]
+            ["-D" "clippy::redundant_closure_for_method_calls"]
+            ["-D" "clippy::single_char_lifetime_names"]
+            ["-D" "clippy::str_to_string"]
+            ["-D" "clippy::string_to_string"]
+            ["-D" "clippy::unwrap_in_result"]
+            ["-D" "clippy::wildcard_enum_match_arm"]
+            # Allow certain rules
+            ["-A" "clippy::missing_errors_doc"]
+            ["-A" "clippy::module_name_repetitions"]
+            # No warnings
+            ["-D" "warnings"]
+          ];
+        };
 
-            craneCommon = {
-              inherit src;
-              RUSTFLAGS = [
-                # Lint groups
-                ["-D" "clippy::correctness"]
-                ["-D" "clippy::complexity"]
-                ["-D" "clippy::perf"]
-                ["-D" "clippy::style"]
-                ["-D" "clippy::nursery"]
-                ["-D" "clippy::pedantic"]
-                # Allowed by default
-                ["-D" "clippy::cognitive_complexity"]
-                ["-D" "clippy::expect_used"]
-                ["-D" "clippy::unwrap_used"]
-                ["-D" "clippy::print_stderr"]
-                ["-D" "clippy::print_stdout"]
-                ["-D" "clippy::pub_use"]
-                ["-D" "clippy::redundant_closure_for_method_calls"]
-                ["-D" "clippy::single_char_lifetime_names"]
-                ["-D" "clippy::str_to_string"]
-                ["-D" "clippy::string_to_string"]
-                ["-D" "clippy::unwrap_in_result"]
-                ["-D" "clippy::wildcard_enum_match_arm"]
-                # Allow certain rules
-                ["-A" "clippy::missing_errors_doc"]
-                ["-A" "clippy::module_name_repetitions"]
-                # No warnings
-                ["-D" "warnings"]
-              ];
-            };
+        cargoArtifacts = craneLib.buildDepsOnly craneCommon;
 
-            cargoArtifacts = craneLib.buildDepsOnly craneCommon;
-
-            monoidal_hashing = craneLib.buildPackage (craneCommon
-              // {
-                inherit cargoArtifacts;
-              });
-            });
-    in {
-      checks = forAllSystems ({
-        monoidal_hashing,
+        monoidal_hashing = craneLib.buildPackage (craneCommon
+                                                  // {
+                                                    inherit cargoArtifacts;
+                                                  });
+      });
+  in {
+    checks = forAllSystems ({
+      monoidal_hashing,
         craneLib,
         craneCommon,
         cargoArtifacts,
         src, ...
-      }: {
-        inherit monoidal_hashing;
+    }: {
+      inherit monoidal_hashing;
 
-        monoidal_hashing-clippy = craneLib.cargoClippy (craneCommon
-          // {
-            inherit cargoArtifacts;
-            cargoClippyExtraArgs = "--all-targets";
-          });
+      monoidal_hashing-clippy = craneLib.cargoClippy (craneCommon
+                                                      // {
+                                                        inherit cargoArtifacts;
+                                                        cargoClippyExtraArgs = "--all-targets";
+                                                      });
 
-        # Check formatting
-        monoidal_hashing-fmt = craneLib.cargoFmt {
-          inherit src;
-        };
+      # Check formatting
+      monoidal_hashing-fmt = craneLib.cargoFmt {
+        inherit src;
+      };
 
-        # Audit dependencies
-        monoidal_hashing-audit = craneLib.cargoAudit {
-          inherit src advisory-db;
-        };
-      });
+      # Audit dependencies
+      monoidal_hashing-audit = craneLib.cargoAudit {
+        inherit src advisory-db;
+      };
+    });
 
-      formatter = forAllSystems ({ pkgs, ... }: pkgs.alejandra);
+    formatter = forAllSystems ({ pkgs, ... }: pkgs.alejandra);
 
-      packages = forAllSystems ({ monoidal_hashing, ... }: {
-        inherit monoidal_hashing;
-        default = monoidal_hashing;
-      });
+    packages = forAllSystems ({ monoidal_hashing, ... }: {
+      inherit monoidal_hashing;
+      default = monoidal_hashing;
+    });
 
-      apps = forAllSystems ({system, ...}: {
-        monoidal_hashing = {
-          type = "app";
-          program = "${self.packages.${system}.monoidal_hashing}/bin/monoidal_hashing";
-        };
-        default = self.apps.${system}.monoidal_hashing;
-      });
+    apps = forAllSystems ({system, ...}: {
+      monoidal_hashing = {
+        type = "app";
+        program = "${self.packages.${system}.monoidal_hashing}/bin/monoidal_hashing";
+      };
+      default = self.apps.${system}.monoidal_hashing;
+    });
 
-      devShells = forAllSystems ({
-        craneCommon,
+    devShells = forAllSystems ({
+      craneCommon,
         rustToolchain,
         pkgs,
+        upkgs,
         ...
-      }: {
-        default = pkgs.devshell.mkShell {
+    }: {
+      default = pkgs.devshell.mkShell {
         commands = let
           categories = {
             hygiene = "hygiene";
@@ -180,7 +185,7 @@
             coreutils
 
             # LSP's
-            rust-analyzer
+            upkgs.rust-analyzer
 
             # Tools
             cargo-watch
@@ -195,7 +200,7 @@
             eval = "\"${builtins.toString craneCommon.RUSTFLAGS}\"";
           }
         ];
-        };
-      });
-    };
+      };
+    });
+  };
 }

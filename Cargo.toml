@@ -5,8 +5,10 @@ authors = []
 edition = "2021"
 
 [dependencies]
+assert2 = "0.3.16"
 # XXX this might need to be ssh instead?
 bromberg_sl2 = { git = "https://github.com/shapr/bromberg_sl2", branch = "master" }
+proptest = "1.8.0"
 
 # my-secret-crate = { git = "ssh://git@gitlab.com/rpadovani/my-secret-crate.git", branch = "main" }
 # my-secret-crate = { git = "https://gitlab.com/rpadovani/my-secret-crate", branch = "main" }
